@@ -46,8 +46,11 @@ jest.mock('@react-native-community/netinfo', () => ({
 jest.mock('react-native-vision-camera', () => ({
   Camera: 'Camera',
   useCameraDevice: jest.fn(() => ({id: 'back'})),
-  useCameraPermission: jest.fn(() => ({hasPermission: true, requestPermission: jest.fn(() => Promise.resolve(true))})),
-  useCodeScanner: jest.fn(() => ({})),
+  useCameraPermission: jest.fn(() => ({hasPermission: true, canRequestPermission: false, requestPermission: jest.fn(() => Promise.resolve(true))})),
+}));
+
+jest.mock('react-native-vision-camera-barcode-scanner', () => ({
+  useBarcodeScannerOutput: jest.fn(() => ({})),
 }));
 
 jest.mock('@react-navigation/native', () => ({

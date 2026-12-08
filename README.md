@@ -18,7 +18,7 @@
 - **Swipe Actions** — Swipe right on an order card to mark it completed, swipe left to view details.
 - **Shake to Undo** — Shake your device to undo the last status change (single or batch).
 - **Status-specific Feedback** — Different vibration patterns and sounds for each order status (completed, processing, on-hold, cancelled, failed).
-- **Order Notes** — View and add order notes (private or customer-facing).
+- **Order Notes** — View order notes and add private notes. Customer-facing notes are supported by the API layer but have no toggle in the screen.
 - **Status Updates** — Change order status directly from the app with confirmation dialogs.
 - **Load Errors & Retry** — Failed order requests show an error with a retry button, while keeping cached orders visible.
 - **Clear Search** — Clear the order search with one tap.
@@ -26,7 +26,7 @@
 
 ### Barcode Scanning
 
-- **Barcode Scanning** — Scan product barcodes using the device camera. Matches by SKU, then by meta keys (`_barcode`, `_ean`, `_gtin`, `_upc`).
+- **Barcode Scanning** — Scan EAN, UPC, Code 128/39/93, and QR codes with VisionCamera 5 and its ML Kit barcode output on Android and iOS. The Scanner screen looks up products by SKU; it does not search arbitrary product barcode metadata.
 - **Flashlight Toggle** — Turn on the camera torch for scanning in low-light environments.
 - **Scan History** — Persisted list of the last 50 scans with product name, SKU, match status, and timestamp. Long-press to copy barcode.
 - **Export Scan History** — Share scan history as CSV via the system share sheet.
@@ -37,20 +37,20 @@
 
 ### Pick & Pack
 
-- **Pick & Pack** — Per-order picking workflow with inline scanner. Track picked/missing/damaged items with progress bar.
-- **Wave Picking** — Consolidates multiple orders into a single pick list grouped by SKU. Reduces warehouse walks by picking each product once for all orders.
+- **Pick & Pack** — Per-order picking workflow with inline scanner. Matches SKU first, then `_barcode`, `_ean`, `_gtin`, or `_upc` values present in the order line items' metadata. Track picked/missing/damaged items with a progress bar.
+- **Wave Picking** — Consolidates loaded orders into a checklist grouped by SKU, with product ID as a fallback. Mark each group picked manually; the wave screen does not use the camera.
 - **Priority Queue** — Automatic order scoring based on age, shipping method, value, and customer notes. Toggle priority sort to surface urgent orders first.
 - **Auto-Advance** — After completing an order, the app offers to open the next pending/processing order automatically.
 - **Volume Button Scanner** — Press any volume button to activate/reset the barcode scanner during picking (hands-free scanning).
 
 ### Notifications
 
-- **Daily Summary** — Scheduled morning notification (8:00 AM) with pending/processing/on-hold order counts. Toggle in Settings.
-- **New Order Alerts** — Push notification when a new order arrives.
+- **Daily Reminder** — A repeating local notification at 8:00 AM prompts the user to open their orders. Toggle in Settings. Scheduled reminders do not fetch or display live order counts.
+- **New Order Alerts** — Local notifications when polling detects order IDs that have not been seen in the current app session. Requires the app to be running; there is no server push service.
 
 ### Other
 
-- **Offline Support** — MMKV-backed local cache with mutation queue. Optimistic UI updates, auto-sync on reconnect with retry logic.
+- **Offline Support** — MMKV-backed order cache with a persisted mutation queue for order-detail/picking status changes and notes. List batch/swipe actions and wave completion require a connection and do not enqueue failed requests.
 - **Manual Sync** — Sync now from Settings, with a pending-change count. The button is disabled when offline, busy, or there is nothing to send.
 - **Auto Sync Control** — Turning off Auto sync prevents automatic queue processing; manual sync remains available.
 - **Dark/Light/System Theme** — Full theme support with system preference detection.
@@ -63,7 +63,9 @@
 - Node.js 22.13+ (22.x), 24.3+ (24.x), or >= 26
 - pnpm 11.5.2
 - React Native CLI
-- Xcode (iOS) / Android Studio (Android)
+- Xcode with an iOS deployment target of 15.5 or newer / Android Studio (Android)
+- Android SDK 37 and the NDK version declared in `android/build.gradle`
+- CI uses Node.js 26 LTS, JDK 25 LTS, and the committed Gradle 9.4.1 wrapper
 
 ### Installation
 
@@ -86,11 +88,11 @@ pnpm exec react-native run-android
 
 ## Key Design Decisions
 
-- **MMKV** over AsyncStorage — ~30x faster, synchronous reads, no UI jank on hydration
+- **MMKV** — Synchronous local storage for persisted stores
 - **Normalized store** — `Record<number, WcOrder>` for O(1) lookups, efficient single-order updates
 - **Optimistic updates** — UI updates immediately, rolls back on network error
-- **Mutation queue** — FIFO with max 5 retries per mutation, auto-flush on reconnect
-- **Barcode matching** — SKU first (most reliable), then common meta keys (`_barcode`, `_ean`, `_gtin`, `_upc`)
+- **Mutation queue** — Processes entries in order, discarding entries after 5 failed attempts. Automatic processing respects Auto sync; Settings also offers manual processing.
+- **Barcode matching** — Product lookup uses the WooCommerce SKU filter; picking checks SKU and barcode metadata already returned in the order line items.
 - **Pick sessions not persisted** — Fresh start on app restart for accuracy (v1)
 - **Status-specific haptics** — Different vibration patterns per order status for tactile awareness
 - **Auto-advance picking** — Reduces manual navigation between orders during high-volume fulfillment
@@ -100,8 +102,15 @@ pnpm exec react-native run-android
 ## Maintenance update — December 2026
 
 - Updated dependencies and the lockfile, including React Native 0.88.2 and React 19.3.1; aligned Android and Babel configuration.
-- Kept Vision Camera 4.x and Babel 7.x for the existing integration. Selected ESLint 8.57.1 and TypeScript 6.0.3 to satisfy the lint plugins' peer requirements; ESLint 8 is no longer supported upstream.
+- Migrated VisionCamera to 5.2.5 with its matching barcode scanner and Nitro Image dependencies. Removed the unused Worklets Core dependency and raised the minimum iOS target from 15.1 to 15.5 for ML Kit.
+- Replaced the legacy React Native lint preset with an explicit flat `eslint.config.js`, ESLint 9.39.5, and current compatible React, Hooks, React Native, TypeScript, and Jest plugins. JavaScript, TypeScript, and Jest globals and native-import checks are configured separately from formatting.
 - Fixed Android CI to install with pnpm and the committed lockfile.
 - Fixed CSV quoting for barcodes and cleaned up scanner cooldown timers on unmount.
 - Implemented the order, scanner, contact, and sync improvements listed above.
 - Added regression coverage. Builds, tests, Docker, and on-device validation were not run for this update.
+
+### Tooling compatibility limits
+
+- Babel stays on 7.29.17: React Native 0.88.2's Babel preset and Worklets 0.14.1 depend on Babel 7 transforms. A Babel 8 migration is deferred until those integrations support it.
+- ESLint stays on 9.39.5: the React and React Native plugins do not yet declare ESLint 10 support. ESLint 9 is also out of upstream support, so removing that limit depends on compatible plugin updates.
+- TypeScript stays on 6.0.3: typescript-eslint 8.75.0 declares support for TypeScript versions below 6.1. TypeScript 7 is deferred until the parser supports it.

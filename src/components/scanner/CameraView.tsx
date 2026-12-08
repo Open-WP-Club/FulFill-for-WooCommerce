@@ -4,19 +4,21 @@ import {
   Camera,
   useCameraDevice,
   useCameraPermission,
-  useCodeScanner,
-  type CodeType,
 } from 'react-native-vision-camera';
-import type {Code} from 'react-native-vision-camera';
+import {
+  useBarcodeScannerOutput,
+  type Barcode,
+  type TargetBarcodeFormat,
+} from 'react-native-vision-camera-barcode-scanner';
 import {Button} from '../common/Button';
 
 interface CameraViewProps {
   isActive: boolean;
   torch?: boolean;
-  onCodeScanned: (codes: Code[]) => void;
+  onCodeScanned: (codes: Barcode[]) => void;
 }
 
-const CODE_TYPES: CodeType[] = [
+const CODE_TYPES: TargetBarcodeFormat[] = [
   'ean-13',
   'ean-8',
   'upc-a',
@@ -24,30 +26,29 @@ const CODE_TYPES: CodeType[] = [
   'code-128',
   'code-39',
   'code-93',
-  'qr',
+  'qr-code',
 ];
 
 export function CameraView({isActive, torch = false, onCodeScanned}: CameraViewProps) {
   const device = useCameraDevice('back');
-  const {hasPermission, requestPermission} = useCameraPermission();
-  const [permissionDenied, setPermissionDenied] = useState(false);
+  const {hasPermission, canRequestPermission, requestPermission} = useCameraPermission();
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hasPermission) {
-      requestPermission().then(granted => {
-        if (!granted) {
-          setPermissionDenied(true);
-        }
+    if (!hasPermission && canRequestPermission && !cameraError) {
+      requestPermission().catch(() => {
+        setCameraError('Could not request camera access. Please check your device settings.');
       });
     }
-  }, [hasPermission, requestPermission]);
+  }, [hasPermission, canRequestPermission, requestPermission, cameraError]);
 
-  const codeScanner = useCodeScanner({
-    codeTypes: CODE_TYPES,
-    onCodeScanned,
+  const codeScanner = useBarcodeScannerOutput({
+    barcodeFormats: CODE_TYPES,
+    onBarcodeScanned: onCodeScanned,
+    onError: error => setCameraError(error.message),
   });
 
-  if (permissionDenied) {
+  if (!hasPermission && !canRequestPermission) {
     return (
       <View style={styles.noCamera}>
         <Text style={styles.noCameraText}>Camera permission is required</Text>
@@ -59,6 +60,15 @@ export function CameraView({isActive, torch = false, onCodeScanned}: CameraViewP
           onPress={() => Linking.openSettings()}
           style={styles.settingsBtn}
         />
+      </View>
+    );
+  }
+
+  if (cameraError) {
+    return (
+      <View style={styles.noCamera}>
+        <Text accessibilityRole="alert" style={styles.noCameraText}>{cameraError}</Text>
+        <Button title="Try again" onPress={() => setCameraError(null)} style={styles.settingsBtn} />
       </View>
     );
   }
@@ -84,8 +94,9 @@ export function CameraView({isActive, torch = false, onCodeScanned}: CameraViewP
       style={StyleSheet.absoluteFill}
       device={device}
       isActive={isActive}
-      torch={torch ? 'on' : 'off'}
-      codeScanner={codeScanner}
+      torchMode={torch && device.hasTorch ? 'on' : 'off'}
+      outputs={[codeScanner]}
+      onError={error => setCameraError(error.message)}
     />
   );
 }

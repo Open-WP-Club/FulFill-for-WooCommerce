@@ -1,5 +1,5 @@
 import {useState, useCallback, useRef, useEffect} from 'react';
-import type {Code} from 'react-native-vision-camera';
+import type {Barcode} from 'react-native-vision-camera-barcode-scanner';
 
 interface UseBarcodeScannerOptions {
   onScan: (barcode: string) => void;
@@ -23,13 +23,13 @@ export function useBarcodeScanner({
   }, []);
 
   const handleCodeScanned = useCallback(
-    (codes: Code[]) => {
+    (codes: Barcode[]) => {
       if (!isActive || codes.length === 0) {
         return;
       }
 
       const code = codes[0];
-      const value = code.value;
+      const value = code.rawValue;
 
       if (!value || value === lastScannedRef.current) {
         return;

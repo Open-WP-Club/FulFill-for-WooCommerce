@@ -1,9 +1,9 @@
 import {renderHook, act} from '@testing-library/react-native';
 import {useBarcodeScanner} from '../../src/hooks/useBarcodeScanner';
-import type {Code} from 'react-native-vision-camera';
+import type {Barcode} from 'react-native-vision-camera-barcode-scanner';
 
-const makeCode = (value: string): Code =>
-  ({value, type: 'ean-13', frame: {x: 0, y: 0, width: 100, height: 50}} as Code);
+const makeCode = (value: string): Barcode =>
+  ({rawValue: value, format: 'ean-13'} as Barcode);
 
 describe('useBarcodeScanner', () => {
   beforeEach(() => {
@@ -113,7 +113,7 @@ describe('useBarcodeScanner', () => {
     const {result} = await renderHook(() => useBarcodeScanner({onScan}));
 
     await act(async () => {
-      result.current.handleCodeScanned([{...makeCode(''), value: undefined} as unknown as Code]);
+      result.current.handleCodeScanned([{...makeCode(''), rawValue: undefined} as unknown as Barcode]);
     });
 
     expect(onScan).not.toHaveBeenCalled();
