@@ -8,14 +8,17 @@ import {
   Pressable,
   TextInput,
   Alert,
+  Image,
+  ScrollView,
 } from 'react-native';
 import Icon from '@react-native-vector-icons/material-icons';
 import {CameraView} from '../../components/scanner/CameraView';
 import {ScanGuide} from '../../components/scanner/ScanGuide';
 import {Card} from '../../components/common/Card';
 import {Button} from '../../components/common/Button';
+import {ImagePreviewModal} from '../../components/common/ImagePreviewModal';
 import {useBarcodeScanner} from '../../hooks/useBarcodeScanner';
-import {fetchProductBySku} from '../../api/products';
+import {fetchProductBySku, fetchProduct} from '../../api/products';
 import {playSuccessFeedback, playErrorFeedback} from '../../utils/feedback';
 import {copyToClipboard} from '../../utils/clipboard';
 import {StockIndicator} from '../../components/picking/StockIndicator';
@@ -38,6 +41,10 @@ export function ScannerScreen() {
   const searchInProgress = useRef(false);
   const [torchOn, setTorchOn] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [previewVisible, setPreviewVisible] = useState(false);
+  const [refreshingStock, setRefreshingStock] = useState(false);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const productImage = scannedProduct?.images?.[0];
 
   const {entries, addEntry, clearHistory} = useScanHistoryStore();
 
@@ -48,6 +55,8 @@ export function ScannerScreen() {
       }
       searchInProgress.current = true;
       setSearchError(null);
+      setStockError(null);
+      setPreviewVisible(false);
       setLastBarcode(barcode);
       setSearching(true);
       setScannedProduct(null);
@@ -80,6 +89,24 @@ export function ScannerScreen() {
     },
     [addEntry],
   );
+
+  const refreshStock = useCallback(async () => {
+    if (!scannedProduct || searchInProgress.current) {
+      return;
+    }
+    searchInProgress.current = true;
+    setRefreshingStock(true);
+    setStockError(null);
+    try {
+      const updated = await fetchProduct(scannedProduct.id);
+      setScannedProduct(current => current?.id === updated.id ? updated : current);
+    } catch {
+      setStockError('Could not refresh stock. Showing the previous stock information.');
+    } finally {
+      searchInProgress.current = false;
+      setRefreshingStock(false);
+    }
+  }, [scannedProduct]);
 
   const {isActive, handleCodeScanned, resetScanner} = useBarcodeScanner({
     onScan: handleScan,
@@ -121,7 +148,7 @@ export function ScannerScreen() {
     <View style={[styles.container, {backgroundColor: theme.cameraBg}]}>
       <View style={styles.camera}>
         <CameraView
-          isActive={isActive && !searching && !showHistory}
+          isActive={isActive && !searching && !refreshingStock && !showHistory && !previewVisible}
           torch={torchOn}
           onCodeScanned={handleCodeScanned}
         />
@@ -180,7 +207,7 @@ export function ScannerScreen() {
           <Button
             title="Search"
             onPress={() => handleScan(manualBarcode.trim())}
-            disabled={!manualBarcode.trim()}
+            disabled={!manualBarcode.trim() || refreshingStock}
             loading={searching}
           />
         </View>
@@ -229,7 +256,7 @@ export function ScannerScreen() {
             )}
           </View>
         ) : (
-          <>
+          <ScrollView style={styles.productResults} keyboardShouldPersistTaps="handled">
             {lastBarcode && (
               <Card>
                 <Text style={[styles.label, {color: theme.textMuted}]}>
@@ -257,6 +284,19 @@ export function ScannerScreen() {
                       styles.product,
                       {borderTopColor: theme.border},
                     ]}>
+                    {productImage?.src && (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="View product image"
+                        onPress={() => setPreviewVisible(true)}>
+                        <Image
+                          source={{uri: productImage.src}}
+                          accessibilityLabel={productImage.alt || scannedProduct.name}
+                          style={styles.productImage}
+                          resizeMode="contain"
+                        />
+                      </TouchableOpacity>
+                    )}
                     <Text
                       style={[
                         styles.productName,
@@ -287,6 +327,18 @@ export function ScannerScreen() {
                       stockQuantity={scannedProduct.stock_quantity}
                       stockStatus={scannedProduct.stock_status}
                     />
+                    {stockError && (
+                      <Text accessibilityRole="alert" style={[styles.notFound, {color: theme.error}]}>
+                        {stockError}
+                      </Text>
+                    )}
+                    <Button
+                      title="Refresh stock"
+                      variant="secondary"
+                      onPress={refreshStock}
+                      loading={refreshingStock}
+                      style={styles.scanBtn}
+                    />
                   </View>
                 )}
 
@@ -311,9 +363,16 @@ export function ScannerScreen() {
               onPress={resetScanner}
               style={styles.scanBtn}
             />
-          </>
+          </ScrollView>
         )}
       </View>
+      {productImage?.src && (
+        <ImagePreviewModal
+          visible={previewVisible}
+          imageUri={productImage.src}
+          onClose={() => setPreviewVisible(false)}
+        />
+      )}
     </View>
   );
 }
@@ -346,6 +405,15 @@ const styles = StyleSheet.create({
   results: {
     padding: 16,
     minHeight: 200,
+    maxHeight: '65%',
+  },
+  productResults: {
+    flexShrink: 1,
+  },
+  productImage: {
+    width: 80,
+    height: 80,
+    marginBottom: 8,
   },
   label: {
     fontSize: 12,

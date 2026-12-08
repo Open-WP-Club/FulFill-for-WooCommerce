@@ -14,6 +14,7 @@ jest.mock('react-native-mmkv', () => {
 });
 
 import {useSettingsStore} from '../../src/stores/settingsStore';
+import {mmkv} from '../../src/utils/storage';
 
 describe('settingsStore', () => {
   it('has correct defaults', () => {
@@ -24,6 +25,19 @@ describe('settingsStore', () => {
     expect(state.pollingIntervalMs).toBe(30000);
     expect(state.notificationsEnabled).toBe(true);
     expect(state.lowStockThreshold).toBe(5);
+    expect(state.prioritySort).toBe(false);
+  });
+
+  it('restores priority sorting from persisted settings', async () => {
+    useSettingsStore.getState().setPrioritySort(true);
+    const saved = mmkv.getString('settings-storage')!;
+    expect(JSON.parse(saved).state.prioritySort).toBe(true);
+
+    useSettingsStore.getState().setPrioritySort(false);
+    mmkv.set('settings-storage', saved);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().prioritySort).toBe(true);
+    useSettingsStore.getState().setPrioritySort(false);
   });
 
   it('toggles sound', () => {

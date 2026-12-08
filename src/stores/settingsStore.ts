@@ -12,6 +12,7 @@ interface SettingsState {
   dailySummaryEnabled: boolean;
   lowStockThreshold: number;
   themeMode: ThemeMode;
+  prioritySort: boolean;
 
   setSoundEnabled: (enabled: boolean) => void;
   setHapticEnabled: (enabled: boolean) => void;
@@ -21,6 +22,7 @@ interface SettingsState {
   setDailySummaryEnabled: (enabled: boolean) => void;
   setLowStockThreshold: (n: number) => void;
   setThemeMode: (mode: ThemeMode) => void;
+  setPrioritySort: (enabled: boolean) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -34,6 +36,7 @@ export const useSettingsStore = create<SettingsState>()(
       dailySummaryEnabled: false,
       lowStockThreshold: 5,
       themeMode: 'system' as ThemeMode,
+      prioritySort: false,
 
       setSoundEnabled: enabled => set({soundEnabled: enabled}),
       setHapticEnabled: enabled => set({hapticEnabled: enabled}),
@@ -43,6 +46,7 @@ export const useSettingsStore = create<SettingsState>()(
       setDailySummaryEnabled: enabled => set({dailySummaryEnabled: enabled}),
       setLowStockThreshold: n => set({lowStockThreshold: n}),
       setThemeMode: mode => set({themeMode: mode}),
+      setPrioritySort: enabled => set({prioritySort: enabled}),
     }),
     {
       name: 'settings-storage',

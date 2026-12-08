@@ -9,6 +9,7 @@ import {
   TextInput,
   Modal,
   TouchableOpacity,
+  Switch,
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {Card} from '../../components/common/Card';
@@ -42,10 +43,12 @@ const STATUS_ACTIONS: Array<{label: string; status: WcOrderStatus}> = [
 export function OrderDetailScreen({route, navigation}: Props) {
   const theme = useTheme();
   const {orderId} = route.params;
-  const {order, notes, isLoading, changeStatus, addNote} =
+  const {order, notes, isLoading, error, refresh, changeStatus, addNote} =
     useOrderDetail(orderId);
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [noteText, setNoteText] = useState('');
+  const [customerNote, setCustomerNote] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
 
   const handleStatusChange = useCallback(
     (status: WcOrderStatus) => {
@@ -67,13 +70,22 @@ export function OrderDetailScreen({route, navigation}: Props) {
     [changeStatus],
   );
 
-  const handleAddNote = useCallback(() => {
-    if (noteText.trim()) {
-      addNote(noteText.trim());
-      setNoteText('');
-      setNoteModalVisible(false);
+  const handleAddNote = useCallback(async () => {
+    if (!noteText.trim() || savingNote) {
+      return;
     }
-  }, [noteText, addNote]);
+    setSavingNote(true);
+    try {
+      await addNote(noteText.trim(), customerNote);
+      setNoteText('');
+      setCustomerNote(false);
+      setNoteModalVisible(false);
+    } catch {
+      Alert.alert('Could not save note', 'Your draft has been kept. Please try again.');
+    } finally {
+      setSavingNote(false);
+    }
+  }, [noteText, customerNote, savingNote, addNote]);
 
   const handleStartPicking = useCallback(() => {
     if (order) {
@@ -85,14 +97,18 @@ export function OrderDetailScreen({route, navigation}: Props) {
     return <LoadingSpinner />;
   }
 
-  if (!order) {
-    return null;
-  }
-
   return (
     <View style={[styles.container, {backgroundColor: theme.background}]}>
       <OfflineBanner />
-      <ScrollView contentContainerStyle={styles.content}>
+      {(error || !order) && (
+        <Card>
+          <Text accessibilityRole="alert" style={[styles.detail, {color: theme.error}]}>
+            {error || 'Order is not available. Please try loading it again.'}
+          </Text>
+          <Button title="Try again" onPress={refresh} loading={isLoading} />
+        </Card>
+      )}
+      {order && <ScrollView contentContainerStyle={styles.content}>
         <Card>
           <View style={styles.headerRow}>
             <Text
@@ -204,7 +220,10 @@ export function OrderDetailScreen({route, navigation}: Props) {
             <Text style={[styles.sectionTitle, {color: theme.textPrimary}]}>
               Notes
             </Text>
-            <TouchableOpacity onPress={() => setNoteModalVisible(true)}>
+            <TouchableOpacity onPress={() => {
+              setCustomerNote(false);
+              setNoteModalVisible(true);
+            }}>
               <Text style={[styles.addNote, {color: theme.primary}]}>+ Add Note</Text>
             </TouchableOpacity>
           </View>
@@ -220,6 +239,9 @@ export function OrderDetailScreen({route, navigation}: Props) {
                 <Text style={[styles.noteAuthor, {color: theme.textSecondary}]}>
                   {note.author}
                 </Text>
+                <Text style={[styles.detail, {color: theme.textMuted}]}>
+                  {note.customer_note ? 'Customer-facing' : 'Private'}
+                </Text>
                 <Text style={[styles.noteText, {color: theme.textTertiary}]}>
                   {note.note}
                 </Text>
@@ -230,7 +252,7 @@ export function OrderDetailScreen({route, navigation}: Props) {
             ))
           )}
         </Card>
-      </ScrollView>
+      </ScrollView>}
 
       <Modal
         visible={noteModalVisible}
@@ -255,17 +277,34 @@ export function OrderDetailScreen({route, navigation}: Props) {
               placeholderTextColor={theme.textMuted}
               value={noteText}
               onChangeText={setNoteText}
+              editable={!savingNote}
+              accessibilityLabel="Note text"
               multiline
               numberOfLines={4}
               textAlignVertical="top"
             />
+            <View style={styles.noteVisibility}>
+              <Text style={[styles.detail, {color: theme.textPrimary}]}>Customer-facing note</Text>
+              <Switch
+                accessibilityLabel="Customer-facing note"
+                value={customerNote}
+                onValueChange={setCustomerNote}
+                disabled={savingNote}
+              />
+            </View>
+            <Text style={[styles.noteVisibilityHint, {color: theme.textMuted}]}>
+              {customerNote
+                ? 'Visible to the customer. WooCommerce may send an email.'
+                : 'Private note, visible only to store staff.'}
+            </Text>
             <View style={styles.modalActions}>
               <Button
                 title="Cancel"
                 variant="secondary"
+                disabled={savingNote}
                 onPress={() => setNoteModalVisible(false)}
               />
-              <Button title="Save" onPress={handleAddNote} />
+              <Button title="Save" onPress={handleAddNote} loading={savingNote} disabled={!noteText.trim()} />
             </View>
           </View>
         </View>
@@ -385,5 +424,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 12,
+  },
+  noteVisibility: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  noteVisibilityHint: {
+    fontSize: 13,
+    marginBottom: 16,
   },
 });

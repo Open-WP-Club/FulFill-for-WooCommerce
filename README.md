@@ -18,9 +18,9 @@
 - **Swipe Actions** — Swipe right on an order card to mark it completed, swipe left to view details.
 - **Shake to Undo** — Shake your device to undo the last status change (single or batch).
 - **Status-specific Feedback** — Different vibration patterns and sounds for each order status (completed, processing, on-hold, cancelled, failed).
-- **Order Notes** — View order notes and add private notes. Customer-facing notes are supported by the API layer but have no toggle in the screen.
+- **Order Notes** — Add private or customer-facing notes with a visibility switch. New notes default to private; customer-facing notes may trigger WooCommerce emails. Failed saves preserve the draft.
 - **Status Updates** — Change order status directly from the app with confirmation dialogs.
-- **Load Errors & Retry** — Failed order requests show an error with a retry button, while keeping cached orders visible.
+- **Load Errors & Retry** — The order list and detail screen show load errors with a retry button, while keeping cached orders visible.
 - **Clear Search** — Clear the order search with one tap.
 - **Customer Contact** — Tap a customer's phone number or email address to open the phone or email app.
 
@@ -34,12 +34,14 @@
 - **Manual Lookup** — Enter a SKU/barcode and search without the camera. Concurrent lookups are blocked.
 - **Lookup Errors & Retry** — Failed lookups show an error and retry action instead of being recorded as missing products.
 - **Safe History Clearing** — Confirmation is required before deleting scan history.
+- **Product Photos** — Found products show their first image; tap it for a larger preview. The camera pauses while the preview is open.
+- **Refresh Stock** — Reload the found product by ID to get current stock without adding a scan-history entry. Failed refreshes keep the previous stock visible with an error message.
 
 ### Pick & Pack
 
 - **Pick & Pack** — Per-order picking workflow with inline scanner. Matches SKU first, then `_barcode`, `_ean`, `_gtin`, or `_upc` values present in the order line items' metadata. Track picked/missing/damaged items with a progress bar.
 - **Wave Picking** — Consolidates loaded orders into a checklist grouped by SKU, with product ID as a fallback. Mark each group picked manually; the wave screen does not use the camera.
-- **Priority Queue** — Automatic order scoring based on age, shipping method, value, and customer notes. Toggle priority sort to surface urgent orders first.
+- **Priority Queue** — Automatic order scoring based on age, shipping method, value, and customer notes. Toggle priority sort to surface urgent orders first; the preference is saved between app launches.
 - **Auto-Advance** — After completing an order, the app offers to open the next pending/processing order automatically.
 - **Volume Button Scanner** — Press any volume button to activate/reset the barcode scanner during picking (hands-free scanning).
 
@@ -107,6 +109,7 @@ pnpm exec react-native run-android
 - Fixed Android CI to install with pnpm and the committed lockfile.
 - Fixed CSV quoting for barcodes and cleaned up scanner cooldown timers on unmount.
 - Implemented the order, scanner, contact, and sync improvements listed above.
+- Added note visibility controls, persisted priority sorting, scanner product photos and stock refresh, and order-detail load errors with retry. These changes use the existing stores, API functions, and image-preview component without new dependencies.
 - Added regression coverage. Builds, tests, Docker, and on-device validation were not run for this update.
 
 ### Tooling compatibility limits

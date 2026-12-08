@@ -14,6 +14,7 @@ import {useTheme} from '../../theme/ThemeContext';
 import {batchUpdateOrderStatus} from '../../api/orders';
 import {playStatusFeedback} from '../../utils/feedback';
 import {useOrdersStore} from '../../stores/ordersStore';
+import {useSettingsStore} from '../../stores/settingsStore';
 import type {OrdersStackParamList} from '../../types/navigation';
 import {sortOrdersByPriority} from '../../utils/priority';
 import {suggestWaves} from '../../utils/wavePicking';
@@ -47,7 +48,8 @@ export function OrdersListScreen({navigation}: Props) {
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchLoading, setBatchLoading] = useState(false);
-  const [prioritySort, setPrioritySort] = useState(false);
+  const prioritySort = useSettingsStore(s => s.prioritySort);
+  const setPrioritySort = useSettingsStore(s => s.setPrioritySort);
   const lastBatchRef = useRef<{ids: number[]; previousStatuses: Map<number, WcOrderStatus>} | null>(null);
 
   const selectMode = selectedIds.size > 0;
@@ -305,7 +307,10 @@ export function OrdersListScreen({navigation}: Props) {
               styles.toolBtn,
               {backgroundColor: prioritySort ? theme.primary : theme.surfaceSecondary},
             ]}
-            onPress={() => setPrioritySort(p => !p)}>
+            accessibilityRole="button"
+            accessibilityLabel="Sort by priority"
+            accessibilityState={{selected: prioritySort}}
+            onPress={() => setPrioritySort(!prioritySort)}>
             <Icon
               name="sort"
               size={18}
