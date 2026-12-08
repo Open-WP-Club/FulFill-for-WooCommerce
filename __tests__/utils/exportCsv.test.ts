@@ -57,6 +57,21 @@ describe('exportScanHistory', () => {
     expect(csv).toContain('"Widget ""Pro"" Edition"');
   });
 
+  it('escapes double quotes and preserves commas and newlines in barcodes', async () => {
+    await exportScanHistory([
+      {
+        barcode: 'ABC,"123"\n456',
+        productName: null,
+        sku: null,
+        found: false,
+        scannedAt: '2024-03-15T10:30:00.000Z',
+      },
+    ]);
+
+    const csv = (Share.share as jest.Mock).mock.calls[0][0].message;
+    expect(csv).toContain('"ABC,""123""\n456","","",false');
+  });
+
   it('handles empty entries', async () => {
     await exportScanHistory([]);
 

@@ -20,6 +20,21 @@ describe('useBarcodeScanner', () => {
     expect(result.current.isActive).toBe(true);
   });
 
+  it('clears the cooldown timer when unmounted', async () => {
+    const {result, unmount} = await renderHook(() =>
+      useBarcodeScanner({onScan: jest.fn()}),
+    );
+    const initialTimerCount = jest.getTimerCount();
+
+    await act(async () => {
+      result.current.handleCodeScanned([makeCode('ABC')]);
+    });
+    expect(jest.getTimerCount()).toBe(initialTimerCount + 1);
+
+    await unmount();
+    expect(jest.getTimerCount()).toBe(initialTimerCount);
+  });
+
   it('calls onScan with barcode value', async () => {
     const onScan = jest.fn();
     const {result} = await renderHook(() => useBarcodeScanner({onScan}));

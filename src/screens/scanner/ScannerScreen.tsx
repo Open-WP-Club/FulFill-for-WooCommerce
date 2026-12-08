@@ -1,4 +1,4 @@
-import React, {useState, useCallback} from 'react';
+import React, {useState, useCallback, useRef} from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   FlatList,
   Pressable,
+  TextInput,
+  Alert,
 } from 'react-native';
 import Icon from '@react-native-vector-icons/material-icons';
 import {CameraView} from '../../components/scanner/CameraView';
@@ -31,6 +33,9 @@ export function ScannerScreen() {
   const [scannedProduct, setScannedProduct] = useState<WcProduct | null>(null);
   const [lastBarcode, setLastBarcode] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [manualBarcode, setManualBarcode] = useState('');
+  const searchInProgress = useRef(false);
   const [torchOn, setTorchOn] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -38,6 +43,11 @@ export function ScannerScreen() {
 
   const handleScan = useCallback(
     async (barcode: string) => {
+      if (searchInProgress.current) {
+        return;
+      }
+      searchInProgress.current = true;
+      setSearchError(null);
       setLastBarcode(barcode);
       setSearching(true);
       setScannedProduct(null);
@@ -59,9 +69,12 @@ export function ScannerScreen() {
         }
       } catch {
         setScannedProduct(null);
-        addEntry({barcode, productName: null, sku: null, found: false});
+        setSearchError(
+          'Could not look up the product. Check your connection and try again.',
+        );
         playErrorFeedback();
       } finally {
+        searchInProgress.current = false;
         setSearching(false);
       }
     },
@@ -108,7 +121,7 @@ export function ScannerScreen() {
     <View style={[styles.container, {backgroundColor: theme.cameraBg}]}>
       <View style={styles.camera}>
         <CameraView
-          isActive={isActive}
+          isActive={isActive && !searching && !showHistory}
           torch={torchOn}
           onCodeScanned={handleCodeScanned}
         />
@@ -116,6 +129,8 @@ export function ScannerScreen() {
 
         <View style={styles.cameraControls}>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Toggle flashlight"
             style={[styles.controlBtn, torchOn && styles.controlBtnActive]}
             onPress={() => setTorchOn(prev => !prev)}>
             <Icon
@@ -125,6 +140,8 @@ export function ScannerScreen() {
             />
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Toggle scan history"
             style={[
               styles.controlBtn,
               showHistory && styles.controlBtnActive,
@@ -136,6 +153,37 @@ export function ScannerScreen() {
       </View>
 
       <View style={[styles.results, {backgroundColor: theme.background}]}>
+        <View style={styles.manualEntry}>
+          <TextInput
+            accessibilityLabel="SKU or barcode"
+            placeholder="Enter SKU or barcode"
+            placeholderTextColor={theme.textMuted}
+            value={manualBarcode}
+            onChangeText={setManualBarcode}
+            onSubmitEditing={() => {
+              if (manualBarcode.trim()) {
+                handleScan(manualBarcode.trim());
+              }
+            }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            style={[
+              styles.manualInput,
+              {
+                color: theme.inputText,
+                backgroundColor: theme.inputBg,
+                borderColor: theme.inputBorder,
+              },
+            ]}
+          />
+          <Button
+            title="Search"
+            onPress={() => handleScan(manualBarcode.trim())}
+            disabled={!manualBarcode.trim()}
+            loading={searching}
+          />
+        </View>
         {showHistory ? (
           <View style={styles.historyContainer}>
             <View style={styles.historyHeader}>
@@ -150,7 +198,17 @@ export function ScannerScreen() {
                       Export
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={clearHistory}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear scan history"
+                    onPress={() => Alert.alert(
+                      'Clear scan history',
+                      'Delete all scans from this device?',
+                      [
+                        {text: 'Cancel', style: 'cancel'},
+                        {text: 'Clear', style: 'destructive', onPress: clearHistory},
+                      ],
+                    )}>
                     <Text style={[styles.clearBtn, {color: theme.error}]}>
                       Clear
                     </Text>
@@ -232,7 +290,15 @@ export function ScannerScreen() {
                   </View>
                 )}
 
-                {!searching && !scannedProduct && (
+                {searchError && (
+                  <View>
+                    <Text accessibilityRole="alert" style={[styles.notFound, {color: theme.error}]}>
+                      {searchError}
+                    </Text>
+                    <Button title="Try again" onPress={() => handleScan(lastBarcode)} />
+                  </View>
+                )}
+                {!searching && !scannedProduct && !searchError && (
                   <Text style={[styles.notFound, {color: theme.error}]}>
                     Product not found
                   </Text>
@@ -285,6 +351,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textTransform: 'uppercase',
     fontWeight: '600',
+  },
+  manualEntry: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  manualInput: {
+    flex: 1,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
   },
   barcode: {
     fontSize: 18,

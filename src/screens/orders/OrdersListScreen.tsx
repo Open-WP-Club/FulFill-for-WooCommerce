@@ -5,6 +5,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {OrderCard} from '../../components/orders/OrderCard';
 import {FilterBar} from '../../components/orders/FilterBar';
 import {LoadingSpinner} from '../../components/common/LoadingSpinner';
+import {Button} from '../../components/common/Button';
 import {EmptyState} from '../../components/common/EmptyState';
 import {OfflineBanner} from '../../components/common/OfflineBanner';
 import {useOrders} from '../../hooks/useOrders';
@@ -32,6 +33,7 @@ export function OrdersListScreen({navigation}: Props) {
   const {
     orders,
     isLoading,
+    error,
     statusFilter,
     searchQuery,
     statusCounts,
@@ -265,21 +267,32 @@ export function OrdersListScreen({navigation}: Props) {
         </View>
       )}
 
-      <TextInput
-        style={[
-          styles.search,
-          {
-            backgroundColor: theme.inputBg,
-            borderColor: theme.border,
-            color: theme.inputText,
-          },
-        ]}
-        placeholder="Search orders..."
-        placeholderTextColor={theme.textMuted}
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        returnKeyType="search"
-      />
+      <View style={styles.searchRow}>
+        <TextInput
+          style={[
+            styles.search,
+            {
+              backgroundColor: theme.inputBg,
+              borderColor: theme.border,
+              color: theme.inputText,
+            },
+          ]}
+          placeholder="Search orders..."
+          placeholderTextColor={theme.textMuted}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => setSearchQuery('')}
+            style={styles.clearSearch}>
+            <Icon name="close" size={22} color={theme.textSecondary} />
+          </TouchableOpacity>
+        )}
+      </View>
       <View style={styles.toolbar}>
         <FilterBar
           activeFilter={statusFilter}
@@ -306,9 +319,17 @@ export function OrdersListScreen({navigation}: Props) {
           </TouchableOpacity>
         </View>
       </View>
+      {error && (
+        <View style={styles.errorBanner}>
+          <Text accessibilityRole="alert" style={{color: theme.error}}>
+            {error}
+          </Text>
+          <Button title="Try again" onPress={refresh} loading={isLoading} />
+        </View>
+      )}
       {isLoading && orders.length === 0 ? (
         <LoadingSpinner />
-      ) : orders.length === 0 ? (
+      ) : orders.length === 0 && !error ? (
         <EmptyState
           icon="inbox"
           title="No orders found"
@@ -335,9 +356,24 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  search: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginHorizontal: 16,
     marginTop: 8,
+  },
+  clearSearch: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBanner: {
+    padding: 16,
+    gap: 8,
+  },
+  search: {
+    flex: 1,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,

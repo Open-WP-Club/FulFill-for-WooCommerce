@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
+  Linking,
   TextInput,
   Modal,
   TouchableOpacity,
@@ -117,12 +118,26 @@ export function OrderDetailScreen({route, navigation}: Props) {
             {formatCustomerName(order.billing)}
           </Text>
           {order.billing.email && (
-            <Text style={[styles.detail, {color: theme.textTertiary}]}>
+            <Text
+              accessibilityRole="link"
+              accessibilityLabel={`Email ${order.billing.email}`}
+              style={[styles.detail, {color: theme.primary}]}
+              onPress={() =>
+                Linking.openURL(`mailto:${encodeURIComponent(order.billing.email)}`)
+                  .catch(() => Alert.alert('Cannot open email', 'No email app is available.'))
+              }>
               {order.billing.email}
             </Text>
           )}
           {order.billing.phone && (
-            <Text style={[styles.detail, {color: theme.textTertiary}]}>
+            <Text
+              accessibilityRole="link"
+              accessibilityLabel={`Call ${order.billing.phone}`}
+              style={[styles.detail, {color: theme.primary}]}
+              onPress={() =>
+                Linking.openURL(`tel:${order.billing.phone.replace(/[^0-9+]/g, '')}`)
+                  .catch(() => Alert.alert('Cannot call', 'No phone app is available.'))
+              }>
               {order.billing.phone}
             </Text>
           )}

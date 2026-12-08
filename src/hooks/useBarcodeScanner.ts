@@ -1,4 +1,4 @@
-import {useState, useCallback, useRef} from 'react';
+import {useState, useCallback, useRef, useEffect} from 'react';
 import type {Code} from 'react-native-vision-camera';
 
 interface UseBarcodeScannerOptions {
@@ -13,6 +13,14 @@ export function useBarcodeScanner({
   const [isActive, setIsActive] = useState(true);
   const lastScannedRef = useRef<string | null>(null);
   const cooldownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cooldownRef.current) {
+        clearTimeout(cooldownRef.current);
+      }
+    };
+  }, []);
 
   const handleCodeScanned = useCallback(
     (codes: Code[]) => {

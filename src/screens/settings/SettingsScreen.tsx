@@ -46,6 +46,7 @@ export function SettingsScreen() {
     }
   }, [dailySummaryEnabled]);
   const clearQueue = useSyncStore(s => s.clearQueue);
+  const processQueue = useSyncStore(s => s.processQueue);
   const {pendingCount, isSyncing, lastSyncAt, isConnected} = useSync();
 
   const handleLogout = () => {
@@ -225,6 +226,13 @@ export function SettingsScreen() {
             </Text>
           </View>
         )}
+        <Button
+          title={`Sync now (${pendingCount})`}
+          onPress={processQueue}
+          loading={isSyncing}
+          disabled={!isConnected || pendingCount === 0}
+          style={styles.clearBtn}
+        />
         {pendingCount > 0 && (
           <Button
             title="Clear Queue"
