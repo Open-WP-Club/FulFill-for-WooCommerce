@@ -9,6 +9,9 @@ import {initSounds, releaseSounds} from './utils/feedback';
 import {initNotifications} from './utils/localNotifications';
 import {useNewOrderNotifications} from './hooks/useNewOrderNotifications';
 import {ThemeProvider, useTheme} from './theme/ThemeContext';
+import {initializeStoreScope} from './stores/storeScope';
+
+initializeStoreScope();
 
 function AppContent() {
   const theme = useTheme();

@@ -9,6 +9,7 @@ import {useSync} from '../../hooks/useSync';
 import {useTheme} from '../../theme/ThemeContext';
 import {scheduleDailySummary, cancelDailySummary} from '../../utils/localNotifications';
 import type {ThemeMode} from '../../theme/colors';
+import {mmkv} from '../../utils/storage';
 
 const THEME_OPTIONS: Array<{label: string; value: ThemeMode}> = [
   {label: 'System', value: 'system'},
@@ -47,7 +48,9 @@ export function SettingsScreen() {
   }, [dailySummaryEnabled]);
   const clearQueue = useSyncStore(s => s.clearQueue);
   const processQueue = useSyncStore(s => s.processQueue);
-  const {pendingCount, isSyncing, lastSyncAt, isConnected} = useSync();
+  const retryFailed = useSyncStore(s => s.retryFailed);
+  const importLegacyQueue = useSyncStore(s => s.importLegacyQueue);
+  const {pendingCount, isSyncing, lastSyncAt, isConnected, failedChanges, canSync} = useSync();
 
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to disconnect?', [
@@ -204,7 +207,7 @@ export function SettingsScreen() {
         <Text style={[styles.sectionTitle, {color: theme.textPrimary}]}>Sync</Text>
         <View style={styles.row}>
           <Text style={[styles.label, {color: theme.textSecondary}]}>
-            Pending changes
+            Queued changes
           </Text>
           <Text style={[styles.value, {color: theme.textTertiary}]}>
             {pendingCount}
@@ -230,13 +233,57 @@ export function SettingsScreen() {
           title={`Sync now (${pendingCount})`}
           onPress={processQueue}
           loading={isSyncing}
-          disabled={!isConnected || pendingCount === 0}
+          disabled={!isConnected || !canSync}
           style={styles.clearBtn}
         />
+        {failedChanges.length > 0 && (
+          <View>
+            <Text accessibilityRole="alert" style={[styles.label, {color: theme.error}]}>
+              {failedChanges.length} failed changes are saved. Retry them to continue syncing.
+            </Text>
+            {failedChanges.map(change => (
+              <Text key={change.id} style={[styles.value, {color: theme.textSecondary}]}>
+                {change.payload.orderId ? `Order ID ${change.payload.orderId}: ` : ''}
+                {change.payload.productId ? `Product ID ${change.payload.productId}: ` : ''}
+                {change.lastError || 'The change could not be sent.'}
+              </Text>
+            ))}
+            <Button
+              title="Retry failed changes"
+              onPress={retryFailed}
+              disabled={!isConnected || isSyncing}
+              style={styles.clearBtn}
+            />
+          </View>
+        )}
+        {mmkv.contains('sync-storage') && (
+          <Button
+            title="Import older offline changes"
+            variant="secondary"
+            disabled={isSyncing}
+            onPress={() => Alert.alert(
+              'Confirm original store',
+              `Older offline changes have no store recorded. Import them into ${siteUrl} only if they belong to this store. They will stay paused until you retry them.`,
+              [
+                {text: 'Cancel', style: 'cancel'},
+                {text: 'Import', onPress: () => {
+                  try {
+                    const count = importLegacyQueue();
+                    Alert.alert('Import complete', `${count} changes imported. Review them before retrying.`);
+                  } catch {
+                    Alert.alert('Import failed', 'The original data has been kept. Please try again.');
+                  }
+                }},
+              ],
+            )}
+            style={styles.clearBtn}
+          />
+        )}
         {pendingCount > 0 && (
           <Button
             title="Clear Queue"
             variant="danger"
+            disabled={isSyncing}
             onPress={() =>
               Alert.alert(
                 'Clear Queue',

@@ -17,6 +17,7 @@ import {playSuccessFeedback, playStatusFeedback} from '../../utils/feedback';
 import {copyToClipboard} from '../../utils/clipboard';
 import {batchUpdateOrderStatus} from '../../api/orders';
 import {useOrdersStore} from '../../stores/ordersStore';
+import {useAuthStore} from '../../stores/authStore';
 import type {OrdersStackParamList} from '../../types/navigation';
 import type {WaveGroup} from '../../utils/wavePicking';
 import {buildWaveGroups} from '../../utils/wavePicking';
@@ -57,6 +58,7 @@ export function WavePickScreen({route, navigation}: Props) {
     );
 
     const doComplete = async () => {
+      const session = useAuthStore.getState();
       const orderIds = orders.map(o => o.id);
       for (const o of orders) {
         updateOrderInStore({...o, status: 'completed'});
@@ -65,12 +67,17 @@ export function WavePickScreen({route, navigation}: Props) {
       try {
         await batchUpdateOrderStatus(orderIds, 'completed');
       } catch {
+        if (session !== useAuthStore.getState()) {
+          return;
+        }
         // Rollback on failure
         for (const o of orders) {
           updateOrderInStore(o);
         }
       }
-      navigation.goBack();
+      if (session === useAuthStore.getState()) {
+        navigation.goBack();
+      }
     };
 
     if (unpicked.length > 0) {

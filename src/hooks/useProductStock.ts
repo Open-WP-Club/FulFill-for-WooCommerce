@@ -1,5 +1,6 @@
 import {useState, useEffect} from 'react';
 import {fetchProductStock} from '../api/inventory';
+import {useAuthStore} from '../stores/authStore';
 
 interface ProductStockResult {
   stockQuantity: number | null;
@@ -8,14 +9,16 @@ interface ProductStockResult {
 }
 
 const stockCache: Record<
-  number,
+  string,
   {quantity: number | null; status: string; fetchedAt: number}
 > = {};
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function useProductStock(productId: number): ProductStockResult {
-  const cached = stockCache[productId];
+  const siteUrl = useAuthStore(s => s.siteUrl);
+  const cacheKey = `${siteUrl.replace(/\/+$/, '')}:${productId}`;
+  const cached = stockCache[cacheKey];
   const isFresh = cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS;
 
   const [stockQuantity, setStockQuantity] = useState<number | null>(
@@ -37,7 +40,7 @@ export function useProductStock(productId: number): ProductStockResult {
         if (!cancelled) {
           setStockQuantity(result.stock_quantity);
           setStockStatus(result.stock_status);
-          stockCache[productId] = {
+          stockCache[cacheKey] = {
             quantity: result.stock_quantity,
             status: result.stock_status,
             fetchedAt: Date.now(),
@@ -56,7 +59,7 @@ export function useProductStock(productId: number): ProductStockResult {
     return () => {
       cancelled = true;
     };
-  }, [productId, isFresh]);
+  }, [productId, cacheKey, isFresh]);
 
   return {stockQuantity, stockStatus, isLoading};
 }

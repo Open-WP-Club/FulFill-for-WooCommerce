@@ -16,7 +16,7 @@
 - **Orders Management** — Browse, filter, and search WooCommerce orders. Pull-to-refresh and auto-polling for new orders.
 - **Batch Status Update** — Long-press to select multiple orders, then change their status in one action. Select All supported.
 - **Swipe Actions** — Swipe right on an order card to mark it completed, swipe left to view details.
-- **Shake to Undo** — Shake your device to undo the last status change (single or batch).
+- **Shake to Undo** — Shake your device to undo the last status change (single or batch). Each order is restored to its own previous status; unsuccessful restorations are queued for their original store.
 - **Status-specific Feedback** — Different vibration patterns and sounds for each order status (completed, processing, on-hold, cancelled, failed).
 - **Order Notes** — Add private or customer-facing notes with a visibility switch. New notes default to private; customer-facing notes may trigger WooCommerce emails. Failed saves preserve the draft.
 - **Status Updates** — Change order status directly from the app with confirmation dialogs.
@@ -55,6 +55,8 @@
 - **Offline Support** — MMKV-backed order cache with a persisted mutation queue for order-detail/picking status changes and notes. List batch/swipe actions and wave completion require a connection and do not enqueue failed requests.
 - **Manual Sync** — Sync now from Settings, with a pending-change count. The button is disabled when offline, busy, or there is nothing to send.
 - **Auto Sync Control** — Turning off Auto sync prevents automatic queue processing; manual sync remains available.
+- **Failed Changes** — Automatic retries stop after five failures. The change and its error stay in Settings until explicitly retried or discarded. Later changes wait behind it to preserve queue order.
+- **Store Isolation** — Orders, offline changes, tote assignments, scan history, and picking analytics are stored separately by store URL. Disconnecting clears the active view and picking session; reconnecting to the same URL restores that store's saved data. Device preferences remain shared.
 - **Dark/Light/System Theme** — Full theme support with system preference detection.
 - **Clipboard** — Long-press to copy order numbers, SKUs, and barcodes.
 
@@ -93,7 +95,7 @@ pnpm exec react-native run-android
 - **MMKV** — Synchronous local storage for persisted stores
 - **Normalized store** — `Record<number, WcOrder>` for O(1) lookups, efficient single-order updates
 - **Optimistic updates** — UI updates immediately, rolls back on network error
-- **Mutation queue** — Processes entries in order, discarding entries after 5 failed attempts. Automatic processing respects Auto sync; Settings also offers manual processing.
+- **Mutation queue** — Processes entries in order, saves each successful result immediately, waits five seconds between automatic retries, and pauses after five failures without deleting the change. Settings offers retry and confirmed discard actions.
 - **Barcode matching** — Product lookup uses the WooCommerce SKU filter; picking checks SKU and barcode metadata already returned in the order line items.
 - **Pick sessions not persisted** — Fresh start on app restart for accuracy (v1)
 - **Status-specific haptics** — Different vibration patterns per order status for tactile awareness
@@ -110,7 +112,14 @@ pnpm exec react-native run-android
 - Fixed CSV quoting for barcodes and cleaned up scanner cooldown timers on unmount.
 - Implemented the order, scanner, contact, and sync improvements listed above.
 - Added note visibility controls, persisted priority sorting, scanner product photos and stock refresh, and order-detail load errors with retry. These changes use the existing stores, API functions, and image-preview component without new dependencies.
+- Fixed per-order batch Undo, retained exhausted sync changes with manual retry, and separated store data. Late failed note/status requests are archived for the store that started them; stale responses cannot populate another store's order cache or scan history.
 - Added regression coverage. Builds, tests, Docker, and on-device validation were not run for this update.
+
+### Existing data and switching stores
+
+- Unscoped data from older versions has no reliable store owner. It remains archived in its original local storage keys and is not automatically loaded into a newly connected store. New caches start empty and refill from WooCommerce.
+- To recover an old offline queue, connect to its original store, open Settings, and choose **Import older offline changes**. Confirm that the displayed URL is correct, review the imported entries, then choose **Retry failed changes**. Invalid saved data is kept intact if import fails.
+- A change already being sent when the store is disconnected or switched is paused for review. The request may still reach WooCommerce; check its result there before retrying, particularly for notes which could otherwise be duplicated.
 
 ### Tooling compatibility limits
 

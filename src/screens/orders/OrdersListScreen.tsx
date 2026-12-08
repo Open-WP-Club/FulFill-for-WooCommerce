@@ -1,4 +1,4 @@
-import React, {useEffect, useCallback, useState, useRef, useMemo} from 'react';
+import React, {useEffect, useCallback, useState, useMemo} from 'react';
 import {View, FlatList, StyleSheet, TextInput, Alert, TouchableOpacity, Text} from 'react-native';
 import Icon, {type MaterialIconsIconName} from '@react-native-vector-icons/material-icons';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -11,10 +11,12 @@ import {OfflineBanner} from '../../components/common/OfflineBanner';
 import {useOrders} from '../../hooks/useOrders';
 import {useShakeUndo} from '../../hooks/useShakeUndo';
 import {useTheme} from '../../theme/ThemeContext';
-import {batchUpdateOrderStatus} from '../../api/orders';
+import {batchUpdateOrderStatus, updateOrderStatus} from '../../api/orders';
 import {playStatusFeedback} from '../../utils/feedback';
 import {useOrdersStore} from '../../stores/ordersStore';
 import {useSettingsStore} from '../../stores/settingsStore';
+import {useSyncStore} from '../../stores/syncStore';
+import {useAuthStore} from '../../stores/authStore';
 import type {OrdersStackParamList} from '../../types/navigation';
 import {sortOrdersByPriority} from '../../utils/priority';
 import {suggestWaves} from '../../utils/wavePicking';
@@ -50,7 +52,8 @@ export function OrdersListScreen({navigation}: Props) {
   const [batchLoading, setBatchLoading] = useState(false);
   const prioritySort = useSettingsStore(s => s.prioritySort);
   const setPrioritySort = useSettingsStore(s => s.setPrioritySort);
-  const lastBatchRef = useRef<{ids: number[]; previousStatuses: Map<number, WcOrderStatus>} | null>(null);
+  const [lastBatch, setLastBatch] = useState<Map<number, WcOrderStatus> | null>(null);
+  const enqueue = useSyncStore(s => s.enqueue);
 
   const selectMode = selectedIds.size > 0;
 
@@ -113,6 +116,9 @@ export function OrdersListScreen({navigation}: Props) {
 
   const handleCompleteOrder = useCallback(
     (order: WcOrder) => {
+      if (batchLoading) {
+        return;
+      }
       Alert.alert(
         'Complete Order',
         `Mark order #${order.number} as completed?`,
@@ -121,28 +127,36 @@ export function OrdersListScreen({navigation}: Props) {
           {
             text: 'Complete',
             onPress: async () => {
+              const session = useAuthStore.getState();
+              setBatchLoading(true);
               const prev = order.status;
               updateOrderInStore({...order, status: 'completed'});
               playStatusFeedback('completed');
-              lastBatchRef.current = {
-                ids: [order.id],
-                previousStatuses: new Map([[order.id, prev]]),
-              };
+              setLastBatch(new Map([[order.id, prev]]));
               try {
                 await batchUpdateOrderStatus([order.id], 'completed');
               } catch {
-                updateOrderInStore({...order, status: prev});
+                if (session === useAuthStore.getState()) {
+                  updateOrderInStore({...order, status: prev});
+                }
+              } finally {
+                if (session === useAuthStore.getState()) {
+                  setBatchLoading(false);
+                }
               }
             },
           },
         ],
       );
     },
-    [updateOrderInStore],
+    [updateOrderInStore, batchLoading],
   );
 
   const handleBatchAction = useCallback(
     (status: WcOrderStatus) => {
+      if (batchLoading) {
+        return;
+      }
       const ids = Array.from(selectedIds);
       const count = ids.length;
       Alert.alert(
@@ -153,6 +167,7 @@ export function OrdersListScreen({navigation}: Props) {
           {
             text: 'Confirm',
             onPress: async () => {
+              const session = useAuthStore.getState();
               // Save previous statuses for undo
               const previousStatuses = new Map<number, WcOrderStatus>();
               const storeState = useOrdersStore.getState();
@@ -163,7 +178,7 @@ export function OrdersListScreen({navigation}: Props) {
                   updateOrderInStore({...o, status});
                 }
               }
-              lastBatchRef.current = {ids, previousStatuses};
+              setLastBatch(previousStatuses);
               playStatusFeedback(status);
               setSelectedIds(new Set());
 
@@ -171,6 +186,9 @@ export function OrdersListScreen({navigation}: Props) {
               try {
                 await batchUpdateOrderStatus(ids, status);
               } catch {
+                if (session !== useAuthStore.getState()) {
+                  return;
+                }
                 // Rollback
                 for (const [id, prev] of previousStatuses) {
                   const o = useOrdersStore.getState().orders[id];
@@ -179,39 +197,55 @@ export function OrdersListScreen({navigation}: Props) {
                   }
                 }
               } finally {
-                setBatchLoading(false);
+                if (session === useAuthStore.getState()) {
+                  setBatchLoading(false);
+                }
               }
             },
           },
         ],
       );
     },
-    [selectedIds, updateOrderInStore],
+    [selectedIds, updateOrderInStore, batchLoading],
   );
 
   // Shake to undo last batch/status action
   useShakeUndo({
-    onUndo: () => {
-      const last = lastBatchRef.current;
-      if (!last) {
+    onUndo: async () => {
+      if (!lastBatch || batchLoading) {
         return;
       }
-      const storeState = useOrdersStore.getState();
-      for (const [id, prev] of last.previousStatuses) {
-        const o = storeState.orders[id];
-        if (o) {
-          updateOrderInStore({...o, status: prev});
+      const session = useAuthStore.getState();
+      setLastBatch(null);
+      setBatchLoading(true);
+      try {
+        await Promise.all(Array.from(lastBatch, async ([id, status]) => {
+          const order = useOrdersStore.getState().orders[id];
+          if (order) {
+            updateOrderInStore({...order, status});
+          }
+          try {
+            const updated = await updateOrderStatus(id, status);
+            if (session === useAuthStore.getState()) {
+              updateOrderInStore(updated);
+            }
+          } catch {
+            enqueue('UPDATE_ORDER_STATUS', {orderId: id, status}, session.siteUrl);
+          }
+        }));
+      } catch {
+        if (session === useAuthStore.getState()) {
+          setLastBatch(lastBatch);
+          Alert.alert('Undo could not be saved', 'Please try Undo again.');
+        }
+      } finally {
+        if (session === useAuthStore.getState()) {
+          setBatchLoading(false);
         }
       }
-      batchUpdateOrderStatus(
-        last.ids,
-        // Restore first previous status as representative
-        last.previousStatuses.values().next().value!,
-      ).catch(() => {});
-      lastBatchRef.current = null;
     },
     label: 'Undo last status change?',
-    enabled: !!lastBatchRef.current,
+    enabled: lastBatch !== null && !batchLoading,
   });
 
   const selectAll = useCallback(() => {
@@ -259,6 +293,8 @@ export function OrdersListScreen({navigation}: Props) {
             {BATCH_ACTIONS.map(action => (
               <TouchableOpacity
                 key={action.status}
+                accessibilityRole="button"
+                accessibilityLabel={`${action.label} selected orders`}
                 style={[styles.batchBtn, {backgroundColor: theme.surfaceSecondary}]}
                 onPress={() => handleBatchAction(action.status)}
                 disabled={batchLoading}>

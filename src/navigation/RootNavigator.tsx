@@ -9,11 +9,13 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+  const siteUrl = useAuthStore(s => s.siteUrl);
+  const consumerKey = useAuthStore(s => s.consumerKey);
 
   return (
     <Stack.Navigator screenOptions={{headerShown: false}}>
       {isAuthenticated ? (
-        <Stack.Screen name="Main" component={TabNavigator} />
+        <Stack.Screen name="Main" navigationKey={`${siteUrl}:${consumerKey}`} component={TabNavigator} />
       ) : (
         <Stack.Screen name="Login" component={LoginScreen} />
       )}

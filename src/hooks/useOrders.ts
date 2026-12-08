@@ -3,6 +3,7 @@ import {useOrdersStore} from '../stores/ordersStore';
 import {useSettingsStore} from '../stores/settingsStore';
 import {fetchOrders, fetchOrderCounts, type StatusCounts} from '../api/orders';
 import type {WcOrderStatus} from '../types/order';
+import {useAuthStore} from '../stores/authStore';
 
 export function useOrders() {
   const {
@@ -39,6 +40,7 @@ export function useOrders() {
 
   const loadOrders = useCallback(
     async (page: number = 1) => {
+      const session = useAuthStore.getState();
       setLoading(true);
       setError(null);
       try {
@@ -52,19 +54,27 @@ export function useOrders() {
           search: searchQuery || undefined,
         });
 
+        if (session !== useAuthStore.getState()) {
+          return;
+        }
         if (page === 1) {
           setOrders(result.data, page, result.totalPages, result.totalItems);
         } else {
           appendOrders(result.data, page);
         }
       } catch (err: unknown) {
+        if (session !== useAuthStore.getState()) {
+          return;
+        }
         const message =
           err && typeof err === 'object' && 'message' in err
             ? (err as {message: string}).message
             : 'Failed to load orders';
         setError(message);
       } finally {
-        setLoading(false);
+        if (session === useAuthStore.getState()) {
+          setLoading(false);
+        }
       }
     },
     [

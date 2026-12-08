@@ -22,18 +22,18 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
 
       login: (siteUrl, consumerKey, consumerSecret) => {
-        set({siteUrl, consumerKey, consumerSecret, isAuthenticated: true});
         resetApiClient();
+        set({siteUrl, consumerKey, consumerSecret, isAuthenticated: true});
       },
 
       logout: () => {
+        resetApiClient();
         set({
           siteUrl: '',
           consumerKey: '',
           consumerSecret: '',
           isAuthenticated: false,
         });
-        resetApiClient();
       },
     }),
     {

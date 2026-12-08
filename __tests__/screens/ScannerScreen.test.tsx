@@ -16,6 +16,10 @@ jest.mock('../../src/utils/feedback', () => ({playSuccessFeedback: jest.fn(), pl
 jest.mock('../../src/utils/clipboard', () => ({copyToClipboard: jest.fn()}));
 jest.mock('../../src/utils/exportCsv', () => ({exportScanHistory: jest.fn()}));
 jest.mock('../../src/stores/scanHistoryStore', () => ({useScanHistoryStore: jest.fn()}));
+jest.mock('../../src/stores/authStore', () => {
+  const session = {siteUrl: 'https://store.com', isAuthenticated: true};
+  return {useAuthStore: {getState: () => session}};
+});
 
 import React from 'react';
 import {Alert} from 'react-native';

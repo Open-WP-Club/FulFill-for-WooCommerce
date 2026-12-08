@@ -3,6 +3,7 @@ import {useOrdersStore} from '../stores/ordersStore';
 import {useSettingsStore} from '../stores/settingsStore';
 import {showNewOrderNotification} from '../utils/localNotifications';
 import {formatCustomerName} from '../utils/formatters';
+import {useAuthStore} from '../stores/authStore';
 
 export function useNewOrderNotifications() {
   const knownIdsRef = useRef<Set<number> | null>(null);
@@ -10,7 +11,11 @@ export function useNewOrderNotifications() {
   useEffect(() => {
     const unsubscribe = useOrdersStore.subscribe((state, prevState) => {
       const {notificationsEnabled} = useSettingsStore.getState();
-      if (!notificationsEnabled) {
+      if (!useOrdersStore.persist.hasHydrated()) {
+        knownIdsRef.current = null;
+        return;
+      }
+      if (!notificationsEnabled || !useAuthStore.getState().isAuthenticated) {
         return;
       }
 

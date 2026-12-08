@@ -26,6 +26,7 @@ jest.mock('../../src/api/inventory', () => ({
 }));
 
 import {useSyncStore} from '../../src/stores/syncStore';
+import {useAuthStore} from '../../src/stores/authStore';
 import {updateOrderStatus} from '../../src/api/orders';
 import {addOrderNote} from '../../src/api/notes';
 import {updateProductStock} from '../../src/api/inventory';
@@ -43,7 +44,8 @@ const mockUpdateProductStock = updateProductStock as jest.MockedFunction<
 describe('syncStore', () => {
   beforeEach(() => {
     useSyncStore.getState().clearQueue();
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    useAuthStore.getState().login('https://store.com', 'ck_test', 'cs_test');
   });
 
   describe('enqueue', () => {
@@ -156,7 +158,7 @@ describe('syncStore', () => {
       expect(queue[0].retryCount).toBe(1);
     });
 
-    it('removes mutation after max retries', async () => {
+    it('keeps exhausted mutations until manually retried', async () => {
       mockUpdateOrderStatus.mockRejectedValue(new Error('fail'));
 
       useSyncStore.getState().enqueue('UPDATE_ORDER_STATUS', {
@@ -164,13 +166,20 @@ describe('syncStore', () => {
         status: 'completed',
       });
 
-      // Set retryCount to maxRetries - 1 so next failure removes it
+      // Exhaust the final automatic attempt.
       const queue = useSyncStore.getState().queue;
       queue[0].retryCount = 4;
       useSyncStore.setState({queue: [...queue]});
 
       await useSyncStore.getState().processQueue();
 
+      expect(useSyncStore.getState().queue).toHaveLength(1);
+      expect(useSyncStore.getState().queue[0]).toMatchObject({retryCount: 5, lastError: 'fail'});
+      await useSyncStore.getState().processQueue();
+      expect(mockUpdateOrderStatus).toHaveBeenCalledTimes(1);
+
+      mockUpdateOrderStatus.mockResolvedValueOnce({} as any);
+      await useSyncStore.getState().retryFailed();
       expect(useSyncStore.getState().queue).toHaveLength(0);
     });
 

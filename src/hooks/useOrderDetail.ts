@@ -5,6 +5,7 @@ import {fetchOrderNotes, addOrderNote} from '../api/notes';
 import {useSyncStore} from '../stores/syncStore';
 import {useNetworkStatus} from './useNetworkStatus';
 import type {WcOrder, WcOrderStatus, WcOrderNote} from '../types/order';
+import {useAuthStore} from '../stores/authStore';
 
 export function useOrderDetail(orderId: number) {
   const order = useOrdersStore(s => s.orders[orderId]);
@@ -17,12 +18,16 @@ export function useOrderDetail(orderId: number) {
   const [error, setError] = useState<string | null>(null);
 
   const loadOrder = useCallback(async () => {
+    const session = useAuthStore.getState();
     setIsLoading(true);
     try {
       const [freshOrder, orderNotes] = await Promise.all([
         fetchOrder(orderId),
         fetchOrderNotes(orderId),
       ]);
+      if (session !== useAuthStore.getState()) {
+        return;
+      }
       updateOrderInStore(freshOrder);
       setNotes(orderNotes);
       setError(null);
@@ -39,6 +44,7 @@ export function useOrderDetail(orderId: number) {
 
   const changeStatus = useCallback(
     async (status: WcOrderStatus) => {
+      const session = useAuthStore.getState();
       if (!order) {
         return;
       }
@@ -50,11 +56,14 @@ export function useOrderDetail(orderId: number) {
       if (isConnected) {
         try {
           const updated = await updateOrderStatus(orderId, status);
-          updateOrderInStore(updated);
+          if (session === useAuthStore.getState()) {
+            updateOrderInStore(updated);
+          }
         } catch {
-          // Rollback and queue
-          updateOrderInStore(previousOrder);
-          enqueue('UPDATE_ORDER_STATUS', {orderId, status});
+          if (session === useAuthStore.getState()) {
+            updateOrderInStore(previousOrder);
+          }
+          enqueue('UPDATE_ORDER_STATUS', {orderId, status}, session.siteUrl);
         }
       } else {
         enqueue('UPDATE_ORDER_STATUS', {orderId, status});
@@ -65,6 +74,7 @@ export function useOrderDetail(orderId: number) {
 
   const addNote = useCallback(
     async (noteText: string, customerNote: boolean = false) => {
+      const session = useAuthStore.getState();
       if (isConnected) {
         try {
           const newNote = await addOrderNote(orderId, noteText, customerNote);
@@ -74,7 +84,7 @@ export function useOrderDetail(orderId: number) {
             orderId,
             note: noteText,
             customerNote,
-          });
+          }, session.siteUrl);
         }
       } else {
         enqueue('ADD_ORDER_NOTE', {orderId, note: noteText, customerNote});

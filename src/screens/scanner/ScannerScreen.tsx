@@ -30,6 +30,7 @@ import {
 import {exportScanHistory} from '../../utils/exportCsv';
 import type {WcProduct} from '../../types/product';
 import {format} from 'date-fns';
+import {useAuthStore} from '../../stores/authStore';
 
 export function ScannerScreen() {
   const theme = useTheme();
@@ -50,6 +51,7 @@ export function ScannerScreen() {
 
   const handleScan = useCallback(
     async (barcode: string) => {
+      const session = useAuthStore.getState();
       if (searchInProgress.current) {
         return;
       }
@@ -64,6 +66,9 @@ export function ScannerScreen() {
 
       try {
         const product = await fetchProductBySku(barcode);
+        if (session !== useAuthStore.getState()) {
+          return;
+        }
         setScannedProduct(product);
         addEntry({
           barcode,

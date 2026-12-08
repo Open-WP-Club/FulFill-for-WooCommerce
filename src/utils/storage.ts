@@ -3,6 +3,11 @@ import type {StateStorage} from 'zustand/middleware';
 
 export const mmkv = createMMKV();
 
+export function storeStorageKey(name: string, siteUrl: string): string {
+  const scope = siteUrl.replace(/\/+$/, '');
+  return `${name}:${scope ? encodeURIComponent(scope) : 'signed-out'}`;
+}
+
 export const zustandMMKVStorage: StateStorage = {
   getItem: (name: string) => {
     const value = mmkv.getString(name);
